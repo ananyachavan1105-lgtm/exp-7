@@ -1,0 +1,99 @@
+<?php
+session_start();
+
+// 🔌 Database connection
+$conn = new mysqli("localhost", "root", "", "test_db");
+if ($conn->connect_error) {
+    die("DB Error: " . $conn->connect_error);
+}
+
+// 🔐 Handle Login
+if (isset($_POST['login'])) {
+    $username = $_POST['username'];
+    $password = $_POST['password'];
+
+    $stmt = $conn->prepare("SELECT id, password FROM users WHERE username=?");
+    $stmt->bind_param("s", $username);
+    $stmt->execute();
+    $stmt->store_result();
+
+    if ($stmt->num_rows > 0) {
+        $stmt->bind_result($id, $hashedPassword);
+        $stmt->fetch();
+
+        if (password_verify($password, $hashedPassword)) {
+
+            session_regenerate_id(true);
+
+            $_SESSION['user_id'] = $id;
+            $_SESSION['username'] = $username;
+
+            // 🍪 Cookie (7 days)
+            setcookie("username", $username, time() + (86400 * 7), "/");
+
+        } else {
+            $error = "Invalid password";
+        }
+    } else {
+        $error = "User not found";
+    }
+}
+
+// 🚪 Handle Logout
+if (isset($_GET['logout'])) {
+    session_unset();
+    session_destroy();
+
+    setcookie("username", "", time() - 3600, "/");
+
+    header("Location: auth.php");
+    exit();
+}
+
+// 🍪 Auto login via cookie (basic demo)
+if (!isset($_SESSION['user_id']) && isset($_COOKIE['username'])) {
+    $_SESSION['username'] = $_COOKIE['username'];
+}
+?>
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>PHP Auth</title>
+    <style>
+        body { font-family: Arial; text-align: center; margin-top: 100px; }
+        input { padding: 10px; margin: 5px; width: 200px; }
+        button { padding: 10px 20px; }
+        .box { border: 1px solid #ccc; padding: 20px; display: inline-block; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+
+<?php if (isset($_SESSION['user_id']) || isset($_SESSION['username'])): ?>
+
+    <!-- ✅ Dashboard -->
+    <h2>Welcome <?php echo $_SESSION['username']; ?></h2>
+    <p>You are logged in 🎉</p>
+    <a href="?logout=true"><button>Logout</button></a>
+
+<?php else: ?>
+
+    <!-- 🔐 Login Form -->
+    <h2>Login</h2>
+
+    <?php if (isset($error)) echo "<p style='color:red;'>$error</p>"; ?>
+
+    <form method="POST">
+        <input type="text" name="username" placeholder="Username" required><br>
+        <input type="password" name="password" placeholder="Password" required><br>
+        <button type="submit" name="login">Login</button>
+    </form>
+
+<?php endif; ?>
+
+</div>
+
+</body>
+</html>
